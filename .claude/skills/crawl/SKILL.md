@@ -224,7 +224,7 @@ Archiv: `D:\Můj disk\Projekty\<Projekt>\Screaming Frog\<slug>\`. Drive for Desk
 - **Custom extraction / API integrace**: pokud je v zadání, varuj a nech uživatele rozšířit config přes GUI; skill to nepřidává automaticky
 - **Vytvoření projektu**: předpokládá, že projekt v `D:\Můj disk\Projekty\` už existuje. Když ne, varuj a nech uživatele
 
-## Prerekvizity (jednorázové, viz [[NUC]])
+## Co je potřeba mít předem připravené (jednorázové, viz [[NUC]])
 
 - SSH alias `nuc`, passwordless
 - `screamingfrogseospider` v PATH na NUC, aktivní licence

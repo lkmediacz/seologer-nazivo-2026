@@ -18,7 +18,7 @@ Zdroj: [`docs/slides.md`](docs/slides.md).
 - **`.claude/skills/crawl/`** — projektový Claude Code skill `crawl`, který autor používá k orchestraci Screaming Frog crawlu (vázaný na konkrétní infrastrukturu, slouží jako ukázka agentního workflow).
 - **`CLAUDE.md`** — instrukce pro Claude Code v tomhle repu.
 
-## Prerekvizity
+## Co je potřeba mít nainstalované
 
 - **[DuckDB CLI](https://duckdb.org/docs/installation/)** — `winget install DuckDB.cli` na Windows, `brew install duckdb` na macOS.
 - **[Claude Code](https://docs.claude.com/en/docs/claude-code)** — agentní AI v terminálu. Na téhle přednášce ho používáme jako orchestrátor.
