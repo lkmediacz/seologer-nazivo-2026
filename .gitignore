@@ -1,0 +1,8 @@
+node_modules/
+*.duckdb
+*.duckdb.wal
+.DS_Store
+Thumbs.db
+docs/slides.html
+docs/slides.pdf
+docs/slides.pptx

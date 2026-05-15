@@ -1,0 +1,15 @@
+{
+  "name": "seologer-nazivo-2026",
+  "version": "1.0.0",
+  "description": "Moderní SEO stack: DuckDB a AI jako nový standard práce s daty — SEOloger naživo 2026",
+  "scripts": {
+    "preview": "marp --preview docs/slides.md",
+    "build": "marp docs/slides.md -o docs/index.html --html",
+    "watch": "marp docs/slides.md -o docs/index.html --html --watch",
+    "pdf": "marp docs/slides.md -o docs/slides.pdf --allow-local-files",
+    "pptx": "marp docs/slides.md -o docs/slides.pptx --pptx-editable --allow-local-files"
+  },
+  "devDependencies": {
+    "@marp-team/marp-cli": "^4"
+  }
+}
