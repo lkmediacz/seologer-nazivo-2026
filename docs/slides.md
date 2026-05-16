@@ -110,22 +110,47 @@ Claude přečte sémantickou vrstvu, sestaví `CREATE TABLE ...` a spustí přes
 
 <div data-marpit-fragment>
 
-**Interní 404 s počtem zpětných odkazů**
-> Najdi všechny interní URL, které vrací 404, a u každé zobraz počet stránek, které na ni odkazují. Seřaď podle počtu odkazů.
+**Přehled problémů podle typu a priority**
+> Vypiš tabulku počtu problémů podle typu a priority.
 
 </div>
 
 <div data-marpit-fragment>
 
-**Indexovatelné stránky mimo XML sitemapu**
-> Najdi indexovatelné HTML URL, které nejsou v žádné z XML sitemap webu.
+**Issues s podílem z celku**
+> Vypiš tabulku problémů typu Issue s prioritou, počtem URL a podílem z celkového počtu.
 
 </div>
 
 <div data-marpit-fragment>
 
-**Odkazy na interní redirecty**
-> Najdi všechny interní odkazy, které směřují na URL s 3xx statusem. Vypiš zdroj, cíl a status.
+**A ještě typ Warning**
+> A ještě typ Warning.
+
+</div>
+
+---
+
+## Krok 3: příklady dotazů (pokračování)
+
+<div data-marpit-fragment>
+
+**Odkazy na 404 podle typu**
+> Vypiš tabulku počtu odkazů na chyby 404 podle typu odkazu.
+
+</div>
+
+<div data-marpit-fragment>
+
+**Unikátní 404 podle typu odkazu**
+> Vypiš počty unikátních chyb 404 podle typu odkazu a počtu odkazů.
+
+</div>
+
+<div data-marpit-fragment>
+
+**Export pro klienta**
+> Vytvoř CSV soubor všech odkazů na chyby 404 se sloupci Typ odkazu, Odkud, Kam, Text odkazu, Alt. Prvních 10 řádků pro kontrolu vypiš. Napiš mi i vysvětlující text pro klienta, který mu spolu se souborem pošlu.
 
 </div>
 
