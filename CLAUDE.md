@@ -12,7 +12,8 @@ Materiály k přednášce *Moderní SEO stack: DuckDB a AI jako nový standard p
 
 Soubor [`semantic-layer.md`](semantic-layer.md) je **autoritativní popis dat**. Když uživatel chce dotaz nad daty, **vždy si nejdřív přečti sémantickou vrstvu** — jsou v ní:
 
-- popis CSV tabulek v `data/sf/` (jaké sloupce, co znamenají, jaké hodnoty)
+- popis CSV exportů ze Sitebulbu (jaké sloupce, co znamenají, jaké hodnoty, kde leží — zdrojová data jsou v **nadřazené složce vůči repu**, ne uvnitř `data/`)
+- jakým CSV dialektem se který soubor importuje (Sitebulb není konzistentní — viz pozn. v sémantické vrstvě)
 - vzorové SQL dotazy pro typické SEO úlohy
 
 Pak teprve sestav SQL. Nehádej názvy sloupců.
@@ -23,13 +24,13 @@ DuckDB ovládej **přes CLI** (`duckdb` binary), volaný z Bash. Žádné MCP se
 
 ### Pojmenování databáze
 
-Konvence: `sf-<slug>.duckdb`, kde `<slug>` je `<doména-pomlčky>-YYYY-MM-DD`. Slug si odvoď z kontextu crawlu — doménu a datum najdeš v `semantic-layer.md` (sekce *Zdroj dat*), případně v `data/sf/crawl_overview.csv`. DB ulož do `data/sf/` vedle CSV, ze kterých vznikla. Je v `.gitignore` (vždy se regeneruje).
+Konvence: `sb-<slug>.duckdb`, kde `<slug>` je `<doména-pomlčky>-YYYY-MM-DD`. Doménu vezmi z `semantic-layer.md` (sekce *Zdroj dat*), datum z `mtime` zdrojových CSV nebo dohodnuté hodnoty s uživatelem. DB ulož do `data/` v repu (zdrojové CSV leží mimo repo, v nadřazené složce). DB je v `.gitignore` (vždy se regeneruje).
 
 ### Import CSV do DuckDB
 
-Než cokoli importuješ nebo se ptáš nad daty, **vždy si přečti `semantic-layer.md`** — definuje, jaké CSV se mají importovat a do jakých tabulek. Pak sestav `CREATE TABLE ...` a spusť přes `duckdb` CLI.
+Než cokoli importuješ nebo se ptáš nad daty, **vždy si přečti `semantic-layer.md`** — definuje, jaké CSV se mají importovat, **jakými parametry** (Sitebulb má mezi soubory různý CSV dialekt) a do jakých tabulek. Pak sestav `CREATE TABLE ...` a spusť přes `duckdb` CLI.
 
-**Po úspěšném importu** přečti `data/sf/crawl_overview.csv` a uživateli krátce shrň kontext crawlu: web, kdy běžel (od–do), jak dlouho trval (`Elapsed`), kolik URL nalezeno (`Total URLs Encountered`), z toho kolik interních a externích a kolik z interních je HTML a indexovatelných.
+**Po úspěšném importu** spusť agregační dotaz nad tabulkou `internal` (vzor v `semantic-layer.md`, sekce *Stav crawlu*) a uživateli krátce shrň kontext: kolik HTML stránek, rozložení HTTP statusů (2xx/3xx/4xx/5xx), kolik z toho je indexovatelných a maximální `Crawl Depth`. Sitebulb nemá samostatný `crawl_overview` export, tohle ho nahrazuje.
 
 ### Dotazy
 

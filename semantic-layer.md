@@ -1,163 +1,206 @@
-# Sémantická vrstva — SF crawl glamourcabaret.cz
+# Sémantická vrstva — Sitebulb crawl
 
-Autoritativní popis dat v `data/sf/`. Claude Code tenhle soubor čte při sestavování SQL dotazů. Pokud přidáš tabulku nebo sloupec, doplň ho i sem.
+Autoritativní popis dat z exportů Sitebulbu. Claude Code tenhle soubor čte při sestavování SQL dotazů. Pokud přidáš tabulku nebo sloupec, doplň ho i sem.
 
 ## Zdroj dat
 
-CSV exporty ze Screaming Frog SEO Spider, crawl webu **glamourcabaret.cz**, 14. 5. 2026 (JS rendering, všechny subdomény, respect robots.txt).
+CSV exporty ze [Sitebulbu](https://sitebulb.com/). Sitebulb exporty defaultně pojmenovává `<host>_<report>.csv` (např. `www_example_com_internal.csv`). Soubory leží v **nadřazené složce** vůči tomuto repu (`../`) — kvůli velikosti (řádově stovky MB pro link grafy) se nekopírují dovnitř.
+
+| Report | Obsah | Typická velikost |
+|---|---|---|
+| `*_internal.csv` | Interní URL (HTML stránky) s SEO metadaty | jednotky MB |
+| `*_allexternalurls.csv` | Externí URL nalezené při crawlu | stovky KB |
+| `*_internal_links.csv` | Graf interních odkazů (linking → destination) | stovky MB |
+| `*_external_links.csv` | Graf odkazů ven (z interní stránky na externí URL) | stovky MB |
+
+> **Pozor na zvláštnost Sitebulbu:** `*_internal.csv` má **hlavičku oddělenou středníkem**, ale **data oddělená čárkou** (bez quotingu). Ostatní tři soubory jsou konzistentně středníkem oddělené s uvozovkami. Importní příkazy níže to řeší.
 
 ## Import do DuckDB
 
+Konkrétní cesty si dosaď podle hostu, jehož CSV importuješ (`<host>` = např. `www_example_com`).
+
 ```sql
-CREATE TABLE internal_all     AS FROM 'data/sf/internal_all.csv';
-CREATE TABLE internal_html    AS FROM 'data/sf/internal_html.csv';
-CREATE TABLE external_all     AS FROM 'data/sf/external_all.csv';
-CREATE TABLE external_html    AS FROM 'data/sf/external_html.csv';
-CREATE TABLE all_inlinks      AS FROM 'data/sf/all_inlinks.csv';
-CREATE TABLE all_outlinks     AS FROM 'data/sf/all_outlinks.csv';
-CREATE TABLE issues_overview  AS FROM 'data/sf/issues_overview_report.csv';
+-- Interní URL: čárka v datech, hlavička jde mimo — sloupce definujeme ručně.
+CREATE TABLE internal AS
+SELECT * FROM read_csv(
+  '../<host>_internal.csv',
+  delim=',',
+  header=false,
+  skip=1,
+  names=['URL','UR','Scheme','HTTP Status Code','HTTP Status','Content Type','Title','Title Length','No. Titles','Meta Description','Meta Description Length','No. Meta Descriptions','H1','H1 Length','No. H1s','No. Content Words','No. Template Words','No. Words','No. Internal Linking URLs','Indexable Status','Crawl Depth','Crawl Source','URL Source','First Parent URL']
+);
+
+-- Ostatní tři: středník + uvozovky, autodetekce typů.
+CREATE TABLE external       AS FROM read_csv('../<host>_allexternalurls.csv', delim=';', quote='"', header=true);
+CREATE TABLE internal_links AS FROM read_csv('../<host>_internal_links.csv', delim=';', quote='"', header=true);
+CREATE TABLE external_links AS FROM read_csv('../<host>_external_links.csv', delim=';', quote='"', header=true);
 ```
 
-`crawl_overview.csv` je metadata crawlu pro lidské čtení, do DB se neimportuje.
+Pozn.: U trojice se `;`-souborů občas objeví prázdný koncový sloupec (`column11`, `column25`) — pochází z trailing středníku v hlavičce. Lze ho ignorovat nebo `ALTER TABLE … DROP COLUMN`.
 
 ## Tabulky
 
-### `internal_all`
+### `internal`
 
-Všechny interní URL nalezené při crawlu (HTML, obrázky, CSS, JS, PDF…). Klíčové sloupce:
+Interní URL nalezené při crawlu (Sitebulb tento export defaultně omezuje na HTML — žádné obrázky/CSS/JS). Klíčové sloupce:
 
-- `Address` — URL (primární klíč mezi tabulkami)
-- `Content Type` — MIME type
-- `Status Code`, `Status` — HTTP odpověď
-- `Indexability`, `Indexability Status` — zda je indexovatelná a proč ne
-- `Title 1`, `Title 1 Length`, `Title 1 Pixel Width`
-- `Meta Description 1`, `Meta Description 1 Length`
-- `H1-1`, `H1-1 Length`
-- `Canonical Link Element 1`
-- `Inlinks`, `Outlinks` — počty interních odkazů
-- `Crawl Depth`
+- `URL` — primární klíč, používej pro joiny
+- `UR` — URL Rank (Sitebulb skóre interního link equity, 0–100)
+- `HTTP Status Code`, `HTTP Status` — HTTP odpověď
+- `Content Type` — typ (`HTML`, `Redirect`, …)
+- `Title`, `Title Length`, `No. Titles` — title tag (počet kvůli detekci duplicitních titles na stránce)
+- `Meta Description`, `Meta Description Length`, `No. Meta Descriptions`
+- `H1`, `H1 Length`, `No. H1s`
+- `No. Content Words`, `No. Template Words`, `No. Words` — slovní rozsah (obsah vs. šablona)
+- `No. Internal Linking URLs` — počet unikátních URL, které na tuhle stránku odkazují (= „inlinks distinct")
+- `Indexable Status` — `Indexable` nebo důvod neindexovatelnosti (např. `Canonicalized`, `Noindex`, `Redirect`, `Blocked by Robots.txt`)
+- `Crawl Depth` — vzdálenost od root URL (`0` = root)
+- `Crawl Source` — jak Sitebulb URL našel (`Crawler`, `XML Sitemap`, `Robots.txt`, …)
+- `URL Source` — kontext odkazu, který URL přivedl (`Root`, `Anchor`, `Redirect`, `Canonical`, …)
+- `First Parent URL` — první stránka, ze které byl URL nalezen
 
-### `internal_html`
+### `external`
 
-Podmnožina `internal_all` — **jen HTML stránky**. Pro většinu SEO auditů praktičtější. Stejné sloupce.
+Externí URL nalezené při crawlu (různá host). Sloupce navíc oproti `internal`:
 
-### `external_all`, `external_html`
+- `URL Type` — vždy `External`
+- `Crawl Status` — `Success`, `Excluded`, `Disallowed`, …
+- `Host`, `Scheme`, `Is Subdomain`
+- `Time to First Byte (ms)`
+- Sada `No. Internal Links to URL`, `No. Internal Followed Links`, `No. Internal Nofollow Links` (+ varianty `Content Links` a `Linking URLs`) — kolikrát na tuhle externí URL odkazujeme zevnitř
 
-Externí URL nalezené při crawlu. Stejná struktura jako `internal_*`.
+### `internal_links`
 
-### `all_inlinks`, `all_outlinks`
+**Graf interních odkazů.** Jeden řádek = jeden odkaz mezi dvěma interními URL. Sloupce:
 
-Všechny příchozí (`all_inlinks`) a odchozí (`all_outlinks`) odkazy. Tabulka odkazů, ne stránek — jeden řádek = jeden odkaz.
+- `Linking URL` — zdrojová stránka odkazu
+- `Destination URL` — cíl odkazu
+- `Anchor Text` — anchor (u obrázkového odkazu může být prázdný)
+- `Non-Descriptive Text` — `Yes`/`No` (Sitebulb si všímá generických ancorů typu „klikni sem")
+- `Location` — kde na stránce: `Content`, `Navigation`, `Footer`, `Sidebar`, `Aside`
+- `Nofollow` — `Yes`/`No`
+- `Image` — `Yes`/`No` (odkaz je v `<a><img></a>` nebo prostý anchor)
+- `JavaScript` — `Yes`/`No` (odkaz vznikl JS renderem)
+- `Has URL Rank` — `Yes`/`No` (zda cíl má spočítaný UR)
+- `Node Ref From`, `Node Ref To` — interní ID uzlů v Sitebulb grafu (pro pokročilou analýzu)
 
-- `Type` — `Hyperlink`, `HTML Redirect`, `HTTP Redirect`, `Canonical`, `HTML Rel Next`, `HTML Rel Prev`, `XML Sitemap`, `JS`, `Hreflang`, …
-- `Source` — URL stránky, ze které odkaz vychází
-- `Destination` — URL, na kterou odkaz směřuje
-- `Anchor` — anchor text
-- `Alt Text` — alt u obrázkového odkazu
-- `Status Code` — status code cíle (`Destination`)
-- `Link Position` — kde na stránce odkaz je (Content, Navigation, Footer, Sidebar…)
-- `Follow`, `Target`, `Rel`
+> ⚠️ **Limitace oproti Screaming Frog:** Sitebulb v tomhle exportu **nerozlišuje** typ odkazu (Hyperlink / Canonical / Hreflang / XML Sitemap / Rel Next/Prev). Tabulka obsahuje pouze klasické `<a href>` odkazy z těla HTML. Kanonikály, sitemapy a hreflang Sitebulb řeší v jiných reportech, které tady **nejsou**.
 
-Pozn.: `all_inlinks` obsahuje i sitemapy — `Type = 'XML Sitemap'`, `Source` = URL sitemapy, `Destination` = URL v sitemapě.
+### `external_links`
 
-### `issues_overview`
-
-Přehled issues z SF (duplicity, missing, too long, …). Slouží jako rychlý katalog problémů.
+Stejná struktura jako `internal_links`, ale `Destination URL` směřuje ven. Chybí sloupce `Non-Descriptive Text` a `Has URL Rank`.
 
 ## Joiny
 
-- `internal_html.Address = all_inlinks.Destination` — všechny příchozí odkazy na konkrétní HTML stránku.
-- `internal_html.Address = all_outlinks.Source` — všechny odkazy z konkrétní stránky.
-- `all_inlinks.Source = internal_html.Address` — kontext zdrojové stránky odkazu.
+- `internal.URL = internal_links."Destination URL"` — všechny příchozí interní odkazy na konkrétní stránku
+- `internal.URL = internal_links."Linking URL"` — všechny odkazy vycházející z konkrétní stránky
+- `internal.URL = external_links."Linking URL"` — odkazy z naší stránky ven
+- `external.URL = external_links."Destination URL"` — kdo z nás odkazuje na konkrétní externí URL
 
 ## Vzorové dotazy
 
-### Interní 404 s počtem zpětných odkazů
+### Stav crawlu (náhrada za chybějící `crawl_overview`)
 
 ```sql
-SELECT i.Address, i."Status Code", COUNT(l.Destination) AS Inlinks
-FROM internal_all i
-LEFT JOIN all_inlinks l ON i.Address = l.Destination
-WHERE i."Status Code" = 404
+SELECT
+  COUNT(*) FILTER (WHERE "Content Type" = 'HTML')      AS html_pages,
+  COUNT(*) FILTER (WHERE "HTTP Status Code" = 200)     AS http_200,
+  COUNT(*) FILTER (WHERE "HTTP Status Code" BETWEEN 300 AND 399) AS http_3xx,
+  COUNT(*) FILTER (WHERE "HTTP Status Code" BETWEEN 400 AND 499) AS http_4xx,
+  COUNT(*) FILTER (WHERE "HTTP Status Code" >= 500)    AS http_5xx,
+  COUNT(*) FILTER (WHERE "Indexable Status" = 'Indexable') AS indexable,
+  MAX("Crawl Depth")                                   AS max_depth
+FROM internal;
+```
+
+### Interní 4xx s počtem zpětných odkazů
+
+```sql
+SELECT i.URL, i."HTTP Status Code", COUNT(l."Destination URL") AS inlinks
+FROM internal i
+LEFT JOIN internal_links l ON i.URL = l."Destination URL"
+WHERE i."HTTP Status Code" BETWEEN 400 AND 499
 GROUP BY ALL
-ORDER BY Inlinks DESC, Address ASC;
+ORDER BY inlinks DESC, i.URL;
 ```
 
-### Přímé odkazy na interní chyby 4xx
+### Odkazy směřující na interní přesměrování (3xx)
 
 ```sql
-SELECT Type, Source, Destination, Anchor, "Alt Text", "Status Code", "Link Position"
-FROM all_inlinks
-WHERE "Status Code" BETWEEN 400 AND 499
-  AND Source != Destination
-  AND Destination LIKE 'https://www.glamourcabaret.cz/%';
+SELECT l."Linking URL", l."Destination URL", l."Anchor Text", l.Location, i."HTTP Status Code"
+FROM internal_links l
+JOIN internal i ON i.URL = l."Destination URL"
+WHERE i."HTTP Status Code" BETWEEN 300 AND 399
+  AND l."Linking URL" != l."Destination URL";
 ```
 
-### Odkazy na interní přesměrování
+### Neindexovatelné stránky, na které někdo aktivně odkazuje
 
 ```sql
-SELECT Type, Source, Destination, Anchor, "Alt Text", "Status Code", "Link Position"
-FROM all_inlinks
-WHERE "Status Code" BETWEEN 300 AND 399
-  AND Destination LIKE 'https://www.glamourcabaret.cz/%';
+SELECT i.URL, i."Indexable Status", COUNT(*) AS inlinks
+FROM internal i
+JOIN internal_links l ON i.URL = l."Destination URL"
+WHERE i."Indexable Status" != 'Indexable'
+GROUP BY ALL
+ORDER BY inlinks DESC, i.URL;
 ```
 
-### Neindexovatelné stránky v XML sitemapách
+### Sirotci (zero-inlink stránky) podle `No. Internal Linking URLs`
 
 ```sql
-SELECT ai.Source, ai.Destination, ai."Status Code", ih."Indexability Status"
-FROM all_inlinks ai
-JOIN internal_html ih ON ai.Destination = ih.Address
-WHERE ai.Type = 'XML Sitemap'
-  AND ih.Indexability = 'Non-Indexable'
-ORDER BY Source, Destination;
+SELECT URL, "Indexable Status", "Crawl Source", "First Parent URL"
+FROM internal
+WHERE "No. Internal Linking URLs" = 0
+  AND "Indexable Status" = 'Indexable';
 ```
 
-### Sirotci — stránky odkazované jen z XML sitemap
+> Tip: `Crawl Source` pomůže rozlišit, jak Sitebulb sirotka vůbec našel (typicky `XML Sitemap` nebo `Manual URL list`).
+
+### Title / H1 / Meta description audit
 
 ```sql
-SELECT DISTINCT Destination AS Page, Source AS Sitemap
-FROM all_inlinks
-WHERE Type = 'XML Sitemap'
-  AND Destination NOT LIKE '%/sitemaps/%.xml'
-  AND Destination NOT IN (
-    SELECT DISTINCT Destination
-    FROM all_inlinks
-    WHERE Type IN ('Hyperlink', 'HTTP Redirect')
-      AND Destination != Source
-  )
-ORDER BY Destination;
-```
-
-### Indexovatelné stránky, které nejsou v žádné XML sitemapě
-
-```sql
-SELECT *
-FROM internal_html
-WHERE Indexability = 'Indexable'
-  AND Address NOT IN (
-    SELECT DISTINCT Destination
-    FROM all_inlinks
-    WHERE Type = 'XML Sitemap'
+SELECT URL,
+       Title,            "Title Length",
+       "Meta Description", "Meta Description Length",
+       H1,               "H1 Length"
+FROM internal
+WHERE "Indexable Status" = 'Indexable'
+  AND (
+    "Title Length" = 0 OR "Title Length" > 60
+    OR "Meta Description Length" = 0 OR "Meta Description Length" > 160
+    OR "No. H1s" != 1
   );
 ```
 
-### Statistika URL podle jednotlivých XML sitemap
+### Top 20 stránek podle URL Rank
 
 ```sql
-SELECT Source, COUNT(DISTINCT Destination) AS n_destinations
-FROM all_outlinks
-WHERE Type = 'XML Sitemap'
-GROUP BY Source;
+SELECT URL, UR, "No. Internal Linking URLs", "Crawl Depth"
+FROM internal
+WHERE "Indexable Status" = 'Indexable'
+ORDER BY UR DESC, "No. Internal Linking URLs" DESC
+LIMIT 20;
 ```
 
-### Neindexovatelné stránkování (rel=next/prev)
+### Generické anchory ve velkém
 
 ```sql
-SELECT ai.Source, ai.Destination, ai."Status Code",
-       ih."Indexability Status", ih."Canonical Link Element 1"
-FROM all_inlinks ai
-JOIN internal_html ih ON ai.Destination = ih.Address
-WHERE ai.Type IN ('HTML Rel Next', 'HTML Rel Prev')
-  AND ih.Indexability = 'Non-Indexable';
+SELECT "Anchor Text", COUNT(*) AS n
+FROM internal_links
+WHERE "Non-Descriptive Text" = 'Yes'
+  AND Image = 'No'
+GROUP BY ALL
+ORDER BY n DESC
+LIMIT 30;
+```
+
+### Externí domény, kam se nejvíc odkazuje
+
+```sql
+SELECT e.Host, COUNT(*) AS link_count, COUNT(DISTINCT el."Linking URL") AS source_pages
+FROM external_links el
+JOIN external e ON e.URL = el."Destination URL"
+GROUP BY ALL
+ORDER BY link_count DESC
+LIMIT 30;
 ```
